@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mulkia Split Scanner Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #f3f4f6;
+            --card-bg: #ffffff;
+            --border-color: #d1d5db;
+            --text-main: #1f2937;
+            --btn-blue: #3498db;
+            --btn-purple: #9b59b6;
+            --btn-red: #e74c3c;
+            --terminal-bg: #1e222b;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 15px;
+            color: var(--text-main);
+        }
+
+        .dashboard-container {
+            display: grid;
+            grid-template-columns: 420px 1fr;
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .sidebar { display: flex; flex-direction: column; gap: 20px; }
+        .card { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 15px; }
+
+        .btn {
+            width: 100%;
+            color: white;
+            border: none;
+            padding: 12px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-size: 12px;
+            margin-top: 8px;
+        }
+        .btn-blue { background-color: var(--btn-blue); }
+        .btn-purple { background-color: var(--btn-purple); }
+        .btn-red { background-color: var(--btn-red); }
+        .btn:disabled { background-color: #9ca3af; cursor: not-allowed; }
+
+        .scanner-box { border: 2px solid #3498db80; }
+        .scanner-box h3 { font-size: 13px; margin-top: 0; color: #2c3e50; text-align: center; }
+        .upload-stack { display: flex; flex-direction: column; gap: 15px; margin-bottom: 5px; }
+        .upload-section-card { border: 1px solid var(--border-color); padding: 12px; border-radius: 6px; background: #f8fafc; }
+        .upload-section-card label { display: block; font-size: 12px; font-weight: bold; color: #2c3e50; margin-bottom: 5px; }
+        .upload-section-card input[type="file"] { width: 100%; font-size: 11px; }
+
+        .preview-container {
+            margin-top: 8px;
+            height: 90px;
+            background: #e5e7eb;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border-radius: 4px;
+        }
+        .preview-container img { max-height: 100%; max-width: 100%; object-fit: contain; }
+        .hidden { display: none; }
+
+        .status-bar {
+            background: #f3f4f6;
+            border: 1px solid var(--border-color);
+            text-align: center;
+            padding: 8px;
+            font-size: 12px;
+            margin-top: 10px;
+            border-radius: 4px;
+            font-weight: bold;
+        }
+        .status-bar.error { background: #fde8e8; color: #e74c3c; border-color: #f59e0b; }
+        .status-bar.success { background: #def7ec; color: #03543f; border-color: #31c48d; }
+
+        .terminal-box { background: var(--terminal-bg); color: #f8f9fa; padding: 15px; border-radius: 6px; font-size: 11px; max-height: 180px; overflow-y: auto; font-family: monospace; white-space: pre-wrap; }
+        .success-text { color: #2ecc71; margin-top: 0; }
+
+        /* Document Representation Container Styles */
+        .main-content { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 40px; display: flex; flex-direction: column; gap: 25px; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); }
+        
+        .doc-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+        .doc-header h2 { font-size: 14px; font-weight: bold; margin: 0; }
+        .doc-date { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: bold; }
+        .doc-date input { border: 1px solid var(--border-color); padding: 4px 8px; font-weight: bold; font-size: 14px; width: 140px; border-radius: 4px; }
+
+        .doc-subject { font-size: 15px; font-weight: bold; margin: 15px 0 25px 0; }
+
+        .form-section h3 { font-size: 14px; font-weight: bold; margin-top: 0; margin-bottom: 8px; color: #000; }
+        
+        .data-table { width: 100%; border-collapse: collapse; margin-bottom: 25px; }
+        .data-table td { border: 1px solid #000; padding: 8px 12px; font-size: 14px; vertical-align: middle; }
+        .label-col { width: 30%; background-color: #ffffff; font-weight: normal; }
+
+        .data-table input[type="text"] {
+            width: 100%;
+            border: none;
+            outline: none;
+            font-size: 14px;
+            font-weight: bold;
+            color: #111827;
+            background: transparent;
+            box-sizing: border-box;
+        }
+        .highlight-text { color: #c0392b !important; }
+        .blue-text { color: #2980b9 !important; }
+        
+        .date-range { display: flex; align-items: center; gap: 10px; width: 100%; }
+        .date-input-wrapper { display: flex; align-items: center; gap: 8px; flex: 1; }
+        .date-range input { border: none; outline: none; width: 100%; font-weight: bold; font-size: 14px; }
+
+        .declaration-text { font-size: 14px; line-height: 1.6; color: #000; margin-bottom: 15px; }
+        
+        .checkbox-group { display: flex; flex-direction: column; border: 1px solid #000; width: 35%; margin-bottom: 25px; }
+        .checkbox-group label { display: flex; align-items: center; gap: 12px; font-size: 14px; padding: 8px 12px; border-bottom: 1px solid #000; cursor: pointer; }
+        .checkbox-group label:last-child { border-bottom: none; }
+        .checkbox-group input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; margin: 0; }
+        
+        .legal-notice { font-size: 14px; line-height: 1.6; color: #000; margin-bottom: 30px; }
+        .legal-notice ol { margin: 10px 0 0 0; padding-left: 25px; }
+        .legal-notice li { margin-bottom: 5px; }
+
+        /* Signature Pad Zone Box */
+        .signature-zone {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-top: 40px;
+            max-width: 360px;
+        }
+        .signature-canvas-wrapper {
+            border-bottom: 1px solid #000;
+            position: relative;
+            height: 80px;
+            width: 100%;
+        }
+        .signature-canvas-wrapper canvas {
+            width: 100%;
+            height: 100%;
+            cursor: crosshair;
+            display: block;
+        }
+        .signature-caption { font-size: 14px; color: #000; font-weight: bold; margin-top: 4px; }
+        .clear-sig-btn {
+            font-size: 11px;
+            color: #e74c3c;
+            text-decoration: none;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            width: fit-content;
+            margin-top: 2px;
+            cursor: pointer;
+        }
+        .clear-sig-btn:hover { text-decoration: underline; }
+
+        @media (max-width: 900px) { 
+            .dashboard-container { grid-template-columns: 1fr; } 
+            .sidebar { order: 1; }
+            .main-content { order: 2; padding: 20px; }
+            .checkbox-group { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard-container">
+        
+        <!-- SIDEBAR SCANNING CONTROL INTERFACE -->
+        <aside class="sidebar">
+            <div class="card scanner-box">
+                <h3>REAL-TIME AI EXTRACTION PANEL</h3>
+                
+                <div class="upload-stack">
+                    <!-- Front Side Section -->
+                    <div class="upload-section-card">
+                        <label>1. Mulkia Front Side</label>
+                        <input type="file" id="frontUpload" accept="image/*" onchange="handleFileLiveUpdate(event, 'frontPreview', 'front')">
+                        <div class="preview-container">
+                            <img id="frontPreview" src="#" alt="Front Preview" class="hidden">
+                        </div>
+                        <button id="scanFrontBtn" class="btn btn-blue" onclick="scanFrontSideEngine()">SCAN FRONT (GET NAME)</button>
+                        <div id="frontStatus" class="status-bar">Awaiting Front Document...</div>
+                    </div>
+
+                    <!-- Back Side Section -->
+                    <div class="upload-section-card">
+                        <label>2. Mulkia Back Side</label>
+                        <input type="file" id="backUpload" accept="image/*" onchange="handleFileLiveUpdate(event, 'backPreview', 'back')">
+                        <div class="preview-container">
+                            <img id="backPreview" src="#" alt="Back Preview" class="hidden">
+                        </div>
+                        <button id="scanBackBtn" class="btn btn-purple" onclick="scanBackSideEngine()">SCAN BACK (GET CHASSIS)</button>
+                        <div id="backStatus" class="status-bar">Awaiting Back Document...</div>
+                    </div>
+                </div>
+            </div>
+
+            <button class="btn btn-red" onclick="resetCanvas()">RESET ALL FIELDS</button>
+
+            <div class="terminal-box">
+                <p id="termStatus" class="success-text">● Live AI Console Log:</p>
+                <div id="termEngineMode">Upload an image and hit scan to trigger real OCR text extraction.</div>
+            </div>
+        </aside>
+
+        <!-- DYNAMIC NO CLAIM REPRESENTATION DOCUMENT VIEW -->
+        <main class="main-content">
+            
+            <div class="doc-header">
+                <h2>To: M/s UNITED FIDELITY INSURANCE COMPANY</h2>
+                <div class="doc-date">
+                    DATE : <input type="text" id="documentDate" placeholder="DD/MM/YYYY">
+                </div>
+            </div>
+
+            <div class="doc-subject">
+                Subject: No Claim Representation
+            </div>
+
+            <!-- Vehicle Details Table Layout Matching Target Image -->
+            <section class="form-section">
+                <h3>Vehicle details:</h3>
+                <table class="data-table">
+                    <tr>
+                        <td class="label-col">Make</td>
+                        <td><input type="text" id="vehicleMake" placeholder="Awaiting scan..."></td>
+                    </tr>
+                    <tr>
+                        <td class="label-col">Model</td>
+                        <td><input type="text" id="vehicleModel" placeholder="Awaiting scan..."></td>
+                    </tr>
+                    <tr>
+                        <td class="label-col">Year of manufacture</td>
+                        <td><input type="text" id="vehicleYear" placeholder="Awaiting scan..."></td>
+                    </tr>
+                    <tr>
+                        <td class="label-col">Chassis number</td>
+                        <td><input type="text" id="vehicleChassis" placeholder="Awaiting Back Side Scan..." class="highlight-text"></td>
+                    </tr>
+                    <tr>
+                        <td class="label-col"></td>
+                        <td><input type="text" disabled style="cursor: not-allowed;"></td>
+                    </tr>
+                </table>
+            </section>
+
+            <!-- Insurance Policy Details Table Layout Matching Target Image -->
+            <section class="form-section">
+                <h3>Insurance policy details:</h3>
+                <table class="data-table">
+                    <tr>
+                        <td class="label-col">1. Insured Name</td>
+                        <td><input type="text" id="insuredName" placeholder="Awaiting Front Side Scan..."></td>
+                    </tr>
+                    <tr>
+                        <td class="label-col">2. Previous Insurance company</td>
+                        <td><input type="text" id="insuranceCompany" value="METHAQ" class="blue-text" readonly></td>
+                    </tr>
+                    <tr>
+                        <td class="label-col">3. Previous Policy number</td>
+                        <td><input type="text" id="policyNumber" placeholder="Awaiting scan..."></td>
+                    </tr>
+                    <tr>
+                        <td class="label-col">4. Previous Period of insurance</td>
+                        <td>
+                            <div class="date-range">
+                                <div class="date-input-wrapper">From <input type="text" id="dateFrom" placeholder="DD/MM/YYYY"></div>
+                                <div class="date-input-wrapper">To <input type="text" id="dateTo" placeholder="DD/MM/YYYY"></div>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+            </section>
+
+            <!-- Declaration Terms Section Matching Target Image -->
+            <section class="declaration-section">
+                <p class="declaration-text">With reference to the above vehicle under my ownership, I hereby declare that I have had no accidents caused by me or by an unknown person in the following year/s:</p>
+                
+                <div class="checkbox-group">
+                    <label><input type="checkbox" id="declOne"> Last one year</label>
+                    <label><input type="checkbox" id="declTwo"> Last twoyears</label>
+                    <label><input type="checkbox" id="declThree"> Last three years or more</label>
+                </div>
+
+                <div class="legal-notice">
+                    Accordingly, I hereby unconditionally agree that if the above statement is found to be not true, United Fidelity Insurance Company has the rights to one or more of the following actions against me:
+                    <ol>
+                        <li>Cancel the agency repair condition with effect from the policy inception;</li>
+                        <li>Deny agency repair and repair only in a non-agency workshop; and</li>
+                        <li>Recoup the discount offered if any on the basis of above representations.</li>
+                    </ol>
+                </div>
+
+                <!-- SIGNATURE PAD FOR WRITING/DRAWING SIGNATURES -->
+                <div class="signature-zone">
+                    <div class="signature-canvas-wrapper">
+                        <canvas id="sigPad"></canvas>
+                    </div>
+                    <div class="signature-caption">Insured's Signature</div>
+                    <div class="clear-sig-btn" onclick="clearSignatureCanvas()">Clear Signature</div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- CODE CONTROLLERS AND OCR PARSING ENGINE -->
+    <script>
+        let activeFrontFile = null;
+        let activeBackFile = null;
+
+        // Signature Pad Core Logic Initialization
+        const canvas = document.getElementById('sigPad');
+        const ctx = canvas.getContext('2d');
+        let isDrawing = false;
+
+        function resizeCanvasElement() {
+            // Internal coordinate systems match CSS dimensions safely
+            canvas.width = canvas.parentElement.clientWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+            ctx.lineWidth = 2.5;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#111827';
+        }
+
+        // Setup draw event tracking listeners
+        canvas.addEventListener('mousedown', (e) => { isDrawing = true; drawSignatureTrack(e); });
+        canvas.addEventListener('mousemove', drawSignatureTrack);
+        window.addEventListener('mouseup', () => isDrawing = false);
+
+        // Mobile touch screen drawing support layers
+        canvas.addEventListener('touchstart', (e) => { isDrawing = true; drawSignatureTrack(e.touches[0]); e.preventDefault(); });
+        canvas.addEventListener('touchmove', (e) => { drawSignatureTrack(e.touches[0]); e.preventDefault(); });
+        window.addEventListener('touchend', () => isDrawing = false);
+
+        function drawSignatureTrack(e) {
+            if (!isDrawing) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            if (e.type === 'mousedown' || e.type === 'touchstart') {
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+                ctx.stroke();
+            }
+        }
+
+        function clearSignatureCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+
+        function handleFileLiveUpdate(event, previewId, side) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (side === 'front') {
+                activeFrontFile = file;
+                const frontStatus = document.getElementById('frontStatus');
+                frontStatus.className = "status-bar";
+                frontStatus.innerText = "Front side ready for AI Scan.";
+            } else {
+                activeBackFile = file;
+                const backStatus = document.getElementById('backStatus');
+                backStatus.className = "status-bar";
+                backStatus.innerText = "Back side ready for AI Scan.";
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(){
+                const output = document.getElementById(previewId);
+                output.src = reader.result;
+                output.classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function scanFrontSideEngine() {
+            const statusBar = document.getElementById('frontStatus');
+            const btn = document.getElementById('scanFrontBtn');
+            const logBox = document.getElementById('termEngineMode');
+
+            if (!activeFrontFile) {
+                statusBar.className = "status-bar error";
+                statusBar.innerText = "Error: Please upload Mulkia Front Image first.";
+                return;
+            }
+
+            btn.disabled = true;
+            statusBar.className = "status-bar";
+            statusBar.innerText = "Scanning Front Side...";
+            logBox.innerText = "Parsing front document layout details safely...";
+
+            Tesseract.recognize(activeFrontFile, 'eng')
+                .then(({ data: { text } }) => {
+                    logBox.innerText = "Raw Front Text Parsed:\n" + text;
+                    
+                    document.getElementById('insuranceCompany').value = "METHAQ";
+
+                    let lines = text.split('\n').map(l => l.trim().toUpperCase()).filter(l => l.length > 0);
+                    
+                    let foundName = "";
+                    let foundPolicy = "";
+
+                    // Extract Policy Number
+                    for (let line of lines) {
+                        if (line.includes("POLICY") || line.includes("POLICYN")) {
+                            let match = line.match(/\b\d{7,15}\b/);
+                            if (match) {
+                                foundPolicy = match[0];
+                                break;
+                            }
+                        }
+                    }
+
+                    if (!foundPolicy) {
+                        let matches = text.toUpperCase().replace(/[\r\n]+/g, ' ').match(/\b\d{7,15}\b/g);
+                        if (matches && matches.length > 0) {
+                            foundPolicy = matches[matches.length - 1]; 
+                        }
+                    }
+
+                    // Target Clean English Name
+                    let noiseLabels = [
+                        "MULKIA", "TRAFFIC", "EMIRATES", "UNITED ARAB", "FEDERAL", "LICENCE", "VEHICLE", 
+                        "REGISTRATION", "CARD", "DATE", "EXPIRE", "ISSUE", "PLATE", "CODE", "COLOR", 
+                        "KIND", "CLASS", "AUTHORITY", "MINISTRY", "INTERIOR", "PERMIT", "T.C", "TC", "P.O"
+                    ];
+
+                    for (let line of lines) {
+                        if (/[\u0600-\u06FF]/.test(line)) continue;
+
+                        if (line.includes("OWNER") || line.includes("OWNERNAME")) {
+                            let cleanVal = line.replace(/.*(OWNER|OWNERNAME)[:.\s]*/, '').replace(/[^A-Z\s]/g, '').trim();
+                            if (cleanVal.length > 3) {
+                                foundName = cleanVal;
+                                break;
+                            }
+                        }
+
+                        let pureEnglishLine = line.replace(/[^A-Z\s]/g, '').trim();
+                        let words = pureEnglishLine.split(/\s+/).filter(w => w.length > 2);
+
+                        if (words.length >= 2) {
+                            let containsNoise = noiseLabels.some(label => pureEnglishLine.includes(label));
+                            if (!containsNoise && !foundName) {
+                                foundName = pureEnglishLine;
+                            }
+                        }
+                    }
+
+                    if(foundName.startsWith("OWNER ")) {
+                        foundName = foundName.replace("OWNER ", "").trim();
+                    }
+
+                    document.getElementById('insuredName').value = foundName || "Verify Image Quality";
+                    document.getElementById('policyNumber').value = foundPolicy || "Verify Front Layout";
+                    
+                    statusBar.className = "status-bar success";
+                    statusBar.innerText = "Front Mulkia Scanned Successfully!";
+                })
+                .catch(err => {
+                    console.error(err);
+                    statusBar.className = "status-bar error";
+                    statusBar.innerText = "Scan failed.";
+                })
+                .finally(() => { btn.disabled = false; });
+        }
+
+        function scanBackSideEngine() {
+            const statusBar = document.getElementById('backStatus');
+            const btn = document.getElementById('scanBackBtn');
+            const logBox = document.getElementById('termEngineMode');
+
+            if (!activeBackFile) {
+                statusBar.className = "status-bar error";
+                statusBar.innerText = "Error: Please upload Mulkia Back Image first.";
+                return;
+            }
+
+            btn.disabled = true;
+            statusBar.className = "status-bar";
+            statusBar.innerText = "Scanning Back Side...";
+            logBox.innerText = "Analyzing chassis details and structure rows...";
+
+            Tesseract.recognize(activeBackFile, 'eng')
+                .then(({ data: { text } }) => {
+                    logBox.innerText = "Raw Back Text Parsed:\n" + text;
+                    
+                    let uppercaseText = text.toUpperCase();
+                    let lines = text.split('\n').map(l => l.trim().toUpperCase()).filter(l => l.length > 0);
+                    
+                    let chassisMatch = uppercaseText.match(/[A-HJ-NPR-Z0-9]{17}/);
+                    if (chassisMatch) {
+                        document.getElementById('vehicleChassis').value = chassisMatch[0];
+                    } else {
+                        let foundChassis = "";
+                        for (let line of lines) {
+                            if (line.includes("CHASSIS") || line.includes("CHAS")) {
+                                let parts = line.split(/[:\s]+/);
+                                let candidate = parts.find(p => p.length >= 10);
+                                if (candidate) { foundChassis = candidate; break; }
+                            }
+                        }
+                        document.getElementById('vehicleChassis').value = foundChassis || "Check Image Manually";
+                    }
+
+                    let foundYear = "";
+                    let modelYearMatch = uppercaseText.match(/(?:MODEL|YEAR)[:.\s]*([12][09]\d{2})/);
+                    if (modelYearMatch) {
+                        foundYear = modelYearMatch[1];
+                    } else {
+                        let genericYear = uppercaseText.match(/\b(19\d{2}|20\d{2})\b/);
+                        if (genericYear) foundYear = genericYear[0];
+                    }
+                    document.getElementById('vehicleYear').value = foundYear || "Check Image";
+
+                    let foundMake = "";
+                    let foundModel = "";
+                    
+                    for (let line of lines) {
+                        if (line.includes("VEH. TYPE") || line.includes("VEH TYPE") || line.includes("TYPE") || line.includes("MAKE")) {
+                            let cleanLine = line.replace(/.*(TYPE|MAKE)\]?\s*/, '').trim();
+                            let words = cleanLine.split(/\s+/).filter(w => w.length > 1 && w !== "=" && w !== "-");
+                            
+                            if (words.length > 0) foundMake = words[0];
+                            if (words.length > 1) foundModel = words[1];
+                            break;
+                        }
+                    }
+
+                    document.getElementById('vehicleMake').value = foundMake || "Check Image";
+                    document.getElementById('vehicleModel').value = foundModel || "Check Image";
+
+                    document.getElementById('declThree').checked = true;
+                    statusBar.className = "status-bar success";
+                    statusBar.innerText = "Back Mulkia Scanned Successfully!";
+                })
+                .catch(err => {
+                    console.error(err);
+                    statusBar.className = "status-bar error";
+                    statusBar.innerText = "Scan failed.";
+                })
+                .finally(() => { btn.disabled = false; });
+        }
+
+        function resetCanvas() {
+            document.getElementById('frontUpload').value = "";
+            document.getElementById('backUpload').value = "";
+            document.getElementById('frontPreview').classList.add('hidden');
+            document.getElementById('backPreview').classList.add('hidden');
+            
+            const inputs = document.querySelectorAll('main input[type="text"]');
+            inputs.forEach(input => {
+                if(input.id !== 'insuranceCompany') {
+                    input.value = "";
+                }
+            });
+            
+            document.getElementById('declOne').checked = false;
+            document.getElementById('declTwo').checked = false;
+            document.getElementById('declThree').checked = false;
+            
+            activeFrontFile = null;
+            activeBackFile = null;
+
+            clearSignatureCanvas();
+
+            document.getElementById('frontStatus').className = "status-bar";
+            document.getElementById('frontStatus').innerText = "Awaiting Front Document...";
+            document.getElementById('backStatus').className = "status-bar";
+            document.getElementById('backStatus').innerText = "Awaiting Back Document...";
+            document.getElementById('termEngineMode').innerText = "Workspace cleared and memory pools reset.";
+        }
+
+        // Initialize execution setup loops
+        window.addEventListener('resize', resizeCanvasElement);
+        window.addEventListener('DOMContentLoaded', resizeCanvasElement);
+
+        window.handleFileLiveUpdate = handleFileLiveUpdate;
+        window.scanFrontSideEngine = scanFrontSideEngine;
+        window.scanBackSideEngine = scanBackSideEngine;
+        window.resetCanvas = resetCanvas;
+        window.clearSignatureCanvas = clearSignatureCanvas;
+    </script>
+</body>
+</html>\
